@@ -30,6 +30,16 @@ const openCommand = (path: string, cwd: string, line: number) => {
   return `nvim +${line} ${safe ? near : `-- '${near.replace(/'/g, `'\\''`)}'`}`
 }
 
+const remember = async ($: EngineInterface, id: string, result: unknown) => {
+  const out = result as { filePath?: string; structuredPatch?: Hunk[]; staged?: boolean } | undefined
+  if (!out?.filePath || out.staged) return
+  const edit: LastEdit = {
+    id,
+    open: openCommand(out.filePath, await $.session.cwd(), changedLine(out.structuredPatch)),
+  }
+  await update($, lastEdit, () => edit)
+}
+
 // 覚えていないキーを順番に出す。「別のキー」で飛ばしたものは最後に回す
 const current = (now: Progress): Key | undefined => {
   const left = KEYS.filter(one => !now.learned.includes(one.id))
@@ -241,18 +251,15 @@ export const register: Register = on => {
     )
   })
 
-  on('tool.call', async ($, e, next) => {
+  // 編集の結果を見るだけで、内容の変更や許可の判断はしない
+  on('tool.call', { tool: 'Edit' }, async ($, e, next) => {
     const ran = await next(e)
-    if (e.tool !== 'Edit' && e.tool !== 'Write') return ran
-    if (ran.deny !== undefined || ran.isError === true) return ran
-
-    const out = ran.result as { filePath?: string; structuredPatch?: Hunk[]; staged?: boolean } | undefined
-    if (!out?.filePath || out.staged) return ran
-    const edit: LastEdit = {
-      id: e.tool_use_id,
-      open: openCommand(out.filePath, await $.session.cwd(), changedLine(out.structuredPatch)),
-    }
-    await update($, lastEdit, () => edit)
+    if (ran.deny === undefined && ran.isError !== true) await remember($, e.tool_use_id, ran.result)
+    return ran
+  }).catch((_, e, next) => next(e))
+  on('tool.call', { tool: 'Write' }, async ($, e, next) => {
+    const ran = await next(e)
+    if (ran.deny === undefined && ran.isError !== true) await remember($, e.tool_use_id, ran.result)
     return ran
   }).catch((_, e, next) => next(e))
 
