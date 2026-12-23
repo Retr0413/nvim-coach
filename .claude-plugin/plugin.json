@@ -1,0 +1,9 @@
+{
+  "name": "nvim-coach",
+  "version": "0.3.0",
+  "description": "Neovimのショートカット早見表。Neovimの画面の下とClaude Codeのチャットの横に表示する",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "Retr0413"
+  }
+}

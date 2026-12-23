@@ -1,0 +1,11 @@
+{
+  "name": "nvim-coach",
+  "owner": { "name": "Retr0413" },
+  "plugins": [
+    {
+      "name": "nvim-coach",
+      "source": "./",
+      "description": "Neovimのショートカット早見表"
+    }
+  ]
+}
