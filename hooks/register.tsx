@@ -242,7 +242,7 @@ export const register: Register = on => {
               <Text bold color="cyan">{one.key}</Text>  {one.want}
             </Text>
             <Text dimColor>{`   VSCode: ${one.vscode}`}</Text>
-            <Text dimColor>{`   ${mine.replaced.includes(one.key) ? '※ 自分の設定で別の動きに変わっています' : one.tip}`}</Text>
+            <Text dimColor>{`   ${mine.replaced.includes(one.key) ? '※ 自分で設定しています（「自分の設定」を見てください）' : one.tip}`}</Text>
           </Box>
         ))}
         <Text> </Text>

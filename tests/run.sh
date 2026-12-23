@@ -7,6 +7,6 @@ claude plugin test .
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 grep "^  { id: '" hooks/keys.ts | sed -E "s/^.* key: '([^']*)', want: '([^']*)'.*/\1|\2/" > "$tmp/claude"
 sed -n '/^local KEYS = {/,/^}/p' nvim/nvim-coach.lua | grep '^  { "' | sed -E 's/^  \{ "(([^"\\]|\\.)*)", "(([^"\\]|\\.)*)".*/\1|\3/; s/\\"/"/g' > "$tmp/nvim"
-[ "$(wc -l < "$tmp/claude")" -eq 25 ]
+[ "$(wc -l < "$tmp/claude")" -eq 30 ]
 diff "$tmp/claude" "$tmp/nvim"
-echo '一覧は一致しています（25 項目）'
+echo '一覧は一致しています（30 項目）'

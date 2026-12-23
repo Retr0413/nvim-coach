@@ -16,6 +16,12 @@ export const KEYS: readonly Key[] = [
   { id: 'quit', key: ':q Enter', want: '閉じる', vscode: 'Cmd+W', tip: 'quit の q。保存せず閉じるなら :q!、保存して閉じるなら :wq', words: '終了 終わる 閉じる 出られない 抜けられない 保存せず 破棄' },
   { id: 'undo', key: 'u', want: '元に戻す', vscode: 'Cmd+Z', tip: 'undo の u。やり直しは Ctrl+R', words: '取り消す 戻す アンドゥ やり直し redo 間違えた' },
 
+  { id: 'def', key: 'Ctrl+]', want: '関数や変数の定義へ飛ぶ', vscode: 'F12', tip: '戻るのは Ctrl+O。gd に割り当てている人も多い', words: '関数ジャンプ 定義 ジャンプ 飛ぶ 宣言' },
+  { id: 'refs', key: 'grr', want: '使われている場所を探す', vscode: 'Shift+F12', tip: '実装へは gri、名前の変更は grn、修正候補は gra（Neovim 0.11 以降）', words: '参照 呼び出し元 使用箇所 リネーム 名前変更 実装' },
+  { id: 'outline', key: 'gO', want: 'ファイル内の関数の一覧を出す', vscode: 'Cmd+Shift+O', tip: '選んで Enter で飛ぶ（Neovim 0.11 以降）', words: '関数一覧 アウトライン シンボル 見出し' },
+  { id: 'hover', key: 'K', want: '型や説明を見る', vscode: 'マウスを乗せる', tip: 'もう一度 K を押すと中に入れる。q で閉じる', words: '型 ドキュメント 説明 ホバー' },
+  { id: 'diag', key: ']d / [d', want: '次・前のエラーへ移動する', vscode: 'F8 / Shift+F8', tip: '] は次、[ は前。Neovim 0.10 以降', words: 'エラー 警告 診断 問題' },
+
   { id: 'dd', key: 'dd', want: '行を消す', vscode: 'Cmd+Shift+K', tip: '消した行は p で貼れるので、切り取りにもなる', words: '行削除 切り取り カット 一行 delete' },
   { id: 'yy', key: 'yy', want: '行をコピーする', vscode: '選択なしで Cmd+C', tip: 'yank の y。貼り付けは p', words: '行コピー 複製 yank' },
   { id: 'paste', key: 'p', want: '貼り付ける', vscode: 'Cmd+V', tip: 'put の p。カーソルの前に貼るなら P', words: '貼り付け ペースト paste' },
@@ -42,7 +48,7 @@ export const KEYS: readonly Key[] = [
 ]
 
 // KEYS を先頭から 5 つずつ区切った見出し
-export const GROUPS = ['まずこれだけ', '行と単語', 'まとめて直す', '移動と選択', '慣れたら'] as const
+export const GROUPS = ['まずこれだけ', 'コードを読む', '行と単語', 'まとめて直す', '移動と選択', '慣れたら'] as const
 export const GROUP_SIZE = 5
 
 const clean = (text: string) =>

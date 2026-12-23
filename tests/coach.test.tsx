@@ -20,6 +20,10 @@ test('日本語でキーを探せる', () => {
   expect(top('コメントアウトしたい')).toBe('comment')
   expect(top('ファイルの最後に行きたい')).toBe('ggG')
   expect(top('文字が打てない')).toBe('insert')
+  expect(top('関数の定義に飛びたい')).toBe('def')
+  expect(top('関数一覧を見たい')).toBe('outline')
+  expect(top('どこで使われているか探したい')).toBe('refs')
+  expect(top('次のエラーに行きたい')).toBe('diag')
   expect(top('ciw')).toBe('ciw')
   expect(top('w')).toBe('word')
   expect(search('天気を教えて').length).toBe(0)
@@ -151,8 +155,8 @@ test('自分の設定を読み取って一覧と検索に出す。変更済み�
   await run('')
   let ui = await pane()
   expect(await ui.find({ type: 'Text', text: /Space ff/ })).toBeDefined()
-  await ui.press({ key: 'tab-1' })
-  expect(await ui.find({ type: 'Text', text: /別の動きに変わっています/ })).toBeDefined()
+  await ui.press({ key: 'tab-2' })
+  expect(await ui.find({ type: 'Text', text: /自分で設定しています/ })).toBeDefined()
   await ui.unmount()
 
   saved = 'こわれたファイル'
