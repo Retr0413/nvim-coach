@@ -1,5 +1,5 @@
 export type Progress = { learned: string[]; skipped: string[]; isHidden: boolean }
-export type Own = { maps: { mode: string; key: string; want: string }[]; replaced: string[] }
+export type Own = { maps: { mode: string; key: string; want: string }[]; replaced: string[]; sections: [string, [string, string, boolean][]][] }
 export type LastEdit = { id: string; open: string }
 
 declare module 'claude-code' {

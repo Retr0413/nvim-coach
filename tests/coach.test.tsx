@@ -139,7 +139,7 @@ test('/nvim-setup は新規・更新・削除ができ、別人のファイル�
 })
 
 test('自分の設定を読み取って一覧と検索に出す。変更済みの標準キーは案内しない', async ($, on) => {
-  let saved = JSON.stringify({ maps: [{ mode: '操作中', key: 'Space ff', want: 'ファイル検索' }], replaced: ['p'] })
+  let saved = JSON.stringify({ maps: [{ mode: '操作中', key: 'Space ff', want: 'ファイル検索' }], replaced: ['p'], sections: [['探す', [['Space ff', 'ファイル検索', true]]]] })
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('process.run', () => ({ value: { exitCode: 0, stdout: '/s/nvim', stderr: '' } }) as never)
   on('fs.read', (_, e) => {

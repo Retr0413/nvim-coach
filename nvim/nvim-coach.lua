@@ -5,27 +5,108 @@
 -- 開発でよく使う順に並べる。
 --   :Keys     全部の一覧を開く（リーダーキー + ? でも開く）
 --   :KeysBar  下の早見表を出す・消す（次に起動したときも覚えている）
---   :KeysSide ターミナルを横に分割して、一覧を出し続ける・閉じる
+--   :KeysSide ターミナルを横に分割して、一覧を出し続ける・閉じる（リーダーキー + k でも）
 --
 -- このファイルを ~/.config/nvim/plugin/ に置くだけで動く。init.lua の変更は要らない。
 -- 消すときはこのファイルを削除する。
 
 local ns = vim.api.nvim_create_namespace("nvim_coach")
 
--- 横に出す一覧の中身を、{ { 見出し, { { キー, できること }, … } }, … } から組み立てて描く
-local function render_side(buf, rows)
+-- 横に出す一覧の色。目的ごとに見出しの色を変え、キーはボタンのように背景を付ける
+local SIDE_COLORS = {
+  dark = { heads = { "#7dcfff", "#e0af68", "#9ece6a", "#f7768e", "#7aa2f7", "#ff9e64", "#bb9af7" },
+    std = { "#c0caf5", "#2f334d" }, own = { "#dcc8ff", "#46347a" }, text = "#d5d9e8", dim = "#6b7394", now = { "#16161e", "#9ece6a" } },
+  light = { heads = { "#006a83", "#8a5a00", "#3f6b00", "#b3003b", "#1f4fbf", "#a34a00", "#6b3fc4" },
+    std = { "#2e3440", "#d5d9e4" }, own = { "#4b2596", "#e2d6fa" }, text = "#2e3440", dim = "#7a8194", now = { "#ffffff", "#3f6b00" } },
+}
+local function set_side_colors()
+  local c = SIDE_COLORS[vim.o.background] or SIDE_COLORS.dark
+  local set = function(name, value) vim.api.nvim_set_hl(0, "NvimCoach" .. name, value) end
+  for i, color in ipairs(c.heads) do set("Head" .. i, { fg = color, bold = true, ctermfg = 8 + i % 7 }) end
+  set("Std", { fg = c.std[1], bg = c.std[2], bold = true, ctermfg = 15, ctermbg = 8 })
+  set("Own", { fg = c.own[1], bg = c.own[2], bold = true, ctermfg = 0, ctermbg = 13 })
+  set("Now", { fg = c.now[1], bg = c.now[2], bold = true, ctermfg = 0, ctermbg = 10 })
+  set("Text", { fg = c.text })
+  set("Dim", { fg = c.dim, ctermfg = 8 })
+end
+
+-- 横に出す一覧を描く。data = { mode = 今の状態, now = 今すぐ使うキー, sections = { { 見出し, { { キー, できること, 自分の設定か }, … } }, … } }
+local function render_side(buf, data, width, height)
   local cells = vim.fn.strdisplaywidth
   local lines, marks = {}, {}
-  for i, row in ipairs(rows) do
-    if i > 1 then lines[#lines + 1] = "" end
-    lines[#lines + 1] = "■ " .. row[1]
-    marks[#marks + 1] = { #lines - 1, 0, #lines[#lines], "Title" }
-    for _, item in ipairs(row[2]) do
-      local key = " " .. item[1] .. (" "):rep(math.max(1, 16 - cells(item[1])))
-      lines[#lines + 1] = key .. item[2]:gsub("%c", " ")
-      marks[#marks + 1] = { #lines - 1, 0, #key, "Special" }
+  local function line() lines[#lines + 1] = "" end
+  local function push(text, hl)
+    local from = #lines[#lines]
+    lines[#lines] = lines[#lines] .. text
+    if hl then marks[#marks + 1] = { #lines - 1, from, #lines[#lines], "NvimCoach" .. hl } end
+  end
+
+  -- 画面の高さに収まるまで、長い組の後ろ（優先度の低いもの）から省く
+  local sections, total, hidden = {}, 4 + (#data.now > 0 and #data.now + 1 or 0), 0
+  for i, section in ipairs(data.sections) do
+    sections[i] = { section[1], vim.list_slice(section[2]), i }
+    total = total + #section[2] + 2
+  end
+  while total > height do
+    local longest, most
+    for _, section in ipairs(sections) do
+      -- 先頭の 2 組（読む・探す）は開発でいちばん使うので、多めに残す
+      local size = #section[2] - (section[3] <= 2 and 4 or 0)
+      if #section[2] > 2 and (not longest or size >= most) then longest, most = section, size end
+    end
+    if not longest then break end
+    table.remove(longest[2])
+    total, hidden = total - 1, hidden + 1
+  end
+
+  local key_width = 6
+  local function measure(items)
+    for _, item in ipairs(items) do
+      local caps = select(2, item[1]:gsub(" / ", ""))
+      key_width = math.max(key_width, math.min(18, cells(item[1]) + 2 - caps + caps))
     end
   end
+  measure(data.now)
+  for _, section in ipairs(sections) do measure(section[2]) end
+
+  local function entry(item, is_dim)
+    line()
+    push("  ")
+    for i, key in ipairs(vim.split(item[1], " / ", { plain = true })) do
+      if i > 1 then push(" ") end
+      push(" " .. key .. " ", item[3] and "Own" or "Std")
+    end
+    push((" "):rep(math.max(1, 2 + key_width + 2 - cells(lines[#lines]))))
+    local want, room = item[2]:gsub("%c", " "), width - cells(lines[#lines]) - 1
+    if cells(want) > room then
+      while want ~= "" and cells(want) > room - 1 do want = vim.fn.strcharpart(want, 0, vim.fn.strchars(want) - 1) end
+      want = want .. "…"
+    end
+    push(want, is_dim and "Dim" or "Text")
+  end
+
+  line()
+  push(" " .. data.mode .. " ", "Now")
+  push("  ")
+  push(" 自分の設定 ", "Own")
+  push(" ")
+  push(" 標準 ", "Std")
+  if #data.now > 0 then
+    line()
+    for _, item in ipairs(data.now) do entry(item) end
+  end
+  for _, section in ipairs(sections) do
+    line()
+    line()
+    push("▌" .. section[1], "Head" .. ((section[3] - 1) % 7 + 1))
+    for _, item in ipairs(section[2]) do entry(item, #data.now > 0) end
+  end
+  line()
+  line()
+  push(hidden > 0 and (" ほか %d 件は :Keys"):format(hidden) or " 全部見る :Keys", "Dim")
+  push("   閉じる ", "Dim")
+  push(" " .. (data.close or "q") .. " ", "Std")
+
   vim.bo[buf].modifiable = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].modifiable = false
@@ -37,27 +118,41 @@ end
 
 -- 分割した側で動く表示専用の Neovim。編集側が書くファイルを見張り、消えたら自分も終わる
 if vim.g.nvim_coach_view then
-  local file, last = vim.g.nvim_coach_view, nil
+  local file, last, data = vim.g.nvim_coach_view, nil, nil
   for name, value in pairs({
-    laststatus = 0, cmdheight = 0, ruler = false, showmode = false, wrap = true, linebreak = true, mouse = "a", shadafile = "NONE",
+    laststatus = 0, cmdheight = 0, ruler = false, showmode = false, wrap = false, mouse = "a", shadafile = "NONE",
   }) do vim.o[name] = value end
   vim.opt.fillchars = { eob = " " }
-  vim.api.nvim_set_hl(0, "Normal", {}) -- ターミナルの背景（透過など）をそのまま見せる
+  if (vim.env.COLORTERM or ""):find("truecolor") then vim.o.termguicolors = true end
+  local function colors()
+    vim.api.nvim_set_hl(0, "Normal", {}) -- ターミナルの背景（透過など）をそのまま見せる
+    set_side_colors()
+  end
+  colors()
   local buf = vim.api.nvim_get_current_buf()
   vim.bo[buf].buftype = "nofile"
-  vim.keymap.set("n", "q", "<cmd>qa!<cr>", { buffer = buf, nowait = true })
+  for _, key in ipairs({ "q", "<Space>k" }) do
+    vim.keymap.set("n", key, "<cmd>qa!<cr>", { buffer = buf, nowait = true })
+  end
   vim.api.nvim_create_autocmd("VimLeavePre", { callback = function() vim.fn.delete(file) end })
   local uv = vim.uv or vim.loop
+  local function show()
+    if data then render_side(buf, data, vim.o.columns, vim.o.lines) end
+  end
+  vim.api.nvim_create_autocmd("VimResized", { callback = show })
+  vim.api.nvim_create_autocmd({ "ColorScheme", "OptionSet" }, { callback = function(ev)
+    if ev.event == "ColorScheme" or ev.match == "background" then vim.schedule(colors) end
+  end })
   local function poll()
     local ok, text = pcall(vim.fn.readfile, file)
     if not ok then return vim.cmd("qa!") end
     text = table.concat(text, "\n")
-    local good, data = pcall(vim.json.decode, text)
+    local good, new = pcall(vim.json.decode, text)
     if not good then return end
-    if uv.kill(data.pid, 0) ~= 0 then return vim.cmd("qa!") end
+    if new.pid and uv.kill(new.pid, 0) ~= 0 then return vim.cmd("qa!") end
     if text ~= last then
-      last = text
-      render_side(buf, data.rows)
+      last, data = text, new
+      show()
       vim.cmd("redraw")
     end
   end
@@ -132,14 +227,16 @@ local BARS = {
 -- 操作中の 1・2 行目。{ キー, できること, 条件 }。開発でよく使うものほど前に置く
 --   条件 "lsp": 言語機能が動いているファイルだけ / "map": そのキーが割り当てられているときだけ
 local MOVE = {
-  { "gd", "定義へ飛ぶ", "map" }, { "Ctrl+]", "定義へ飛ぶ", "lsp" }, { "Ctrl+O", "戻る" },
-  { "grr", "使われている場所", "lsp" }, { "/文字 Enter", "検索" }, { "n / N", "次 / 前の結果" }, { "*", "同じ単語を検索" },
-  { "gO", "関数の一覧", "lsp" }, { "K", "型・説明", "lsp" }, { "]d", "次のエラー", "lsp" },
+  { "gd", "定義へ飛ぶ", "map", group = 1 }, { "Ctrl+]", "定義へ飛ぶ", "lsp", group = 1 }, { "Ctrl+O", "戻る", group = 1 },
+  { "grr", "使われている場所", "lsp", group = 1 }, { "/文字 Enter", "検索", group = 2 }, { "n / N", "次 / 前の結果", group = 2 }, { "*", "同じ単語を検索", group = 2 },
+  { "gO", "関数の一覧", "lsp", group = 1 }, { "K", "型・説明", "lsp", group = 1 }, { "]d", "次のエラー", "lsp", group = 1 },
   { "gg / G", "先頭 / 末尾" }, { "w / b", "単語移動" }, { "^ / $", "行頭 / 行末" }, { "Ctrl+D / Ctrl+U", "半画面 下 / 上" },
   { "%", "対のかっこ" },
 }
+-- 横に出すときの目的別の見出し。group はこの番号（MOVE の既定は 3、EDIT の既定は 4）
+local SECTIONS = { "読む・ジャンプ", "探す", "移動する", "書き換える", "保存・閉じる", "Git", "画面・道具" }
 local EDIT = {
-  { "i", "入力" }, { ":w Enter", "保存" }, { ":q Enter", "閉じる" }, { "u", "元に戻す" }, { "ciw", "単語を書き換え" },
+  { "i", "入力" }, { ":w Enter", "保存", group = 5 }, { ":q Enter", "閉じる", group = 5 }, { "u", "元に戻す" }, { "ciw", "単語を書き換え" },
   { "dd", "行を消す" }, { "yy", "行をコピー" }, { "p", "貼り付け" }, { "gcc", "コメント" }, { ".", "くり返す" },
   { 'ci"', '" の中を書き換え' }, { "V", "行を選ぶ" }, { "o", "下に行を追加" }, { ">>", "字下げ" }, { "Ctrl+R", "やり直す" },
 }
@@ -326,17 +423,21 @@ local function mode_name()
   return TREES[vim.bo.filetype] and "tree" or "normal"
 end
 
-local list_key = ":Keys"
+local list_key, side_key = ":Keys", ":KeysSide"
 
 local BAR_MODES = { insert = "i", visual = "x", terminal = "t" }
 
 -- 自分の設定を並べる順。説明の言葉から、開発でよく使う操作ほど前に出す
+-- group は横に出すときの見出し（SECTIONS の番号）
 local PRIORITY = {
-  { "定義", "definition" }, { "参照", "reference" }, { "文字列検索", "全文", "grep" }, { "カーソルの単語", "word" },
-  { "ファイル検索", "find file", "files" }, { "次の関数", "next function" }, { "名前の変更", "リネーム", "rename" },
-  { "クイックフィックス", "code action", "修正" }, { "エラー", "問題", "diagnostic" }, { "変更箇所", "hunk" },
-  { "開いている", "buffer" }, { "最近", "recent", "oldfiles" }, { "ツリー", "explorer", "tree" }, { "git" },
-  { "ターミナル", "terminal" }, { "次のタブ", "次のファイル" }, { "ウィンドウ", "画面", "window" }, { "整形", "format" }, { "保存", "save", "write" },
+  { "定義", "definition", group = 1 }, { "参照", "reference", group = 1 }, { "文字列検索", "全文", "grep", group = 2 },
+  { "カーソルの単語", "word under", group = 2 }, { "ファイル検索", "find file", "files", group = 2 },
+  { "次の関数", "前の関数", "next function", group = 1 }, { "名前の変更", "リネーム", "rename", group = 4 },
+  { "クイックフィックス", "code action", "修正", group = 4 }, { "エラー", "問題", "diagnostic", group = 1 },
+  { "変更箇所", "変更内容", "変更を元に", "hunk", group = 6 }, { "開いている", "buffer", group = 2 },
+  { "最近", "recent", "oldfiles", group = 2 }, { "ツリー", "explorer", "tree", group = 7 }, { "git", group = 6 },
+  { "ターミナル", "terminal", group = 7 }, { "タブ", "次のファイル", group = 7 }, { "ウィンドウ", "画面", "window", group = 7 },
+  { "整形", "format", group = 4 }, { "保存", "save", "write", group = 5 },
 }
 local function priority(want)
   local text = want:lower()
@@ -355,10 +456,9 @@ local function to_lhs(key)
 end
 
 -- 標準キーのうち、今のファイルで使えるものだけを残す。本人が割り当て直したキーは本人の説明に差し替える
-local function usable(items, maps, taken)
+local function usable(items, maps, taken, has_lsp)
   local own = {}
   for _, m in ipairs(maps) do own[m.lhs] = m end
-  local has_lsp = #vim.lsp.get_clients({ bufnr = 0 }) > 0
   local shown, has_definition = {}, false
   for _, item in ipairs(items) do
     local lhs = to_lhs(item[1])
@@ -375,13 +475,17 @@ local function usable(items, maps, taken)
     if ok then
       if item[1] == "gd" then has_definition = true end
       if mine then taken[lhs] = true end
-      shown[#shown + 1] = { item[1], want }
+      shown[#shown + 1] = { item[1], want, mine ~= nil, group = item.group }
     end
   end
   return shown
 end
 
 -- 本人の設定を、早見表に出す順（開発でよく使う順）に並べる
+local function has_language_server()
+  return #vim.lsp.get_clients({ bufnr = 0 }) > 0
+end
+
 local function own_items(maps, taken, max_width)
   local picked = {}
   for _, m in ipairs(maps) do
@@ -396,7 +500,7 @@ local function own_items(maps, taken, max_width)
   -- 同じ動きのキーが 2 つあれば 1 つだけ出す（全部は一覧で見られる）
   local seen, result = {}, {}
   for _, item in ipairs(picked) do
-    if not seen[item[2]] then result[#result + 1] = { item[1], item[2] } end
+    if not seen[item[2]] then result[#result + 1] = { item[1], item[2], true, group = (PRIORITY[item.order] or {}).group } end
     seen[item[2]] = true
   end
   return result
@@ -406,7 +510,7 @@ end
 local function rows_for(name, max_width)
   if name == "normal" then
     local maps, taken = defaults and collect({ "n" }, current_buffers()) or {}, {}
-    local move, edit = usable(MOVE, maps, taken), usable(EDIT, maps, taken)
+    local move, edit = usable(MOVE, maps, taken, has_language_server()), usable(EDIT, maps, taken)
     return { { "移動・検索", move }, { "編集", edit }, { "自分の設定", own_items(maps, taken, max_width) } }
   end
   local mode = BAR_MODES[name]
@@ -414,6 +518,33 @@ local function rows_for(name, max_width)
   local rows = { { BARS[name][1], BARS[name][2] } }
   rows[#rows + 1] = #mine > 0 and { "自分の設定", mine } or nil
   return rows
+end
+
+-- 横に出す内容を目的別にまとめる。項目は { キー, できること, 自分の設定か }
+local function by_purpose(maps, has_lsp)
+  local taken, groups = {}, {}
+  for i = 1, #SECTIONS do groups[i] = {} end
+  local function add(items, default)
+    for _, item in ipairs(items) do
+      local group = groups[item.group or default]
+      if group then
+        -- 「前の単語へ（Option+←）」のような補足は、キーを横に出しているので省く
+        group[#group + 1] = { item[1], (item[2]:gsub("（.-）$", "")), item[3] == true }
+      end
+    end
+  end
+  local move, edit = usable(MOVE, maps, taken, has_lsp), usable(EDIT, maps, taken)
+  local own = own_items(maps, taken, 40)
+  -- 「探す」は全ファイルの検索が本命なので、自分の設定を先に置く
+  add(vim.tbl_filter(function(item) return item.group == 2 end, own))
+  add(move, 3)
+  add(edit, 4)
+  add(vim.tbl_filter(function(item) return item.group and item.group ~= 2 end, own))
+  local result = {}
+  for i, items in ipairs(groups) do
+    if #items > 0 then result[#result + 1] = { SECTIONS[i], items } end
+  end
+  return result
 end
 
 -- 幅に収まる分だけを ROWS 行に並べ、文字と色の位置を返す
@@ -427,7 +558,7 @@ local function layout(name, width)
     lines[#lines] = lines[#lines] .. text
     marks[#marks + 1] = { #lines - 1, from, #lines[#lines], hl }
   end
-  local right = "全部見る " .. list_key .. " "
+  local right = "横に出す " .. side_key .. "  全部見る " .. list_key .. " "
   local indent = 0
   for _, row in ipairs(rows) do indent = math.max(indent, cells("【" .. row[1] .. "】")) end
   for i, row in ipairs(rows) do
@@ -503,12 +634,19 @@ end
 
 local function is_off() return vim.fn.filereadable(off_file) == 1 end
 
--- 横に出す内容。今の状態のキーを先に、操作中のキーをその下に並べる
-local function side_rows()
+-- 横に出す内容。今の状態で使うキーを先に、目的別のキーをその下に並べる
+local function side_data()
   local name = mode_name()
-  local rows = name == "normal" and {} or rows_for(name, 40)
-  vim.list_extend(rows, rows_for("normal", 40))
-  return vim.tbl_filter(function(row) return #row[2] > 0 end, rows)
+  local now = {}
+  if name ~= "normal" then
+    for _, row in ipairs(rows_for(name, 40)) do
+      for _, item in ipairs(row[2]) do
+        if #now < 10 and not item[2]:match("^[%w_.-]+: ") then now[#now + 1] = { item[1], (item[2]:gsub("（Option.-）$", "")), item[3] == true } end
+      end
+    end
+  end
+  local maps = defaults and collect({ "n" }, current_buffers()) or {}
+  return { close = side_key, mode = name == "normal" and "操作中" or BARS[name][1], now = now, sections = by_purpose(maps, has_language_server()) }
 end
 
 local function side_is_alive()
@@ -526,18 +664,23 @@ local function close_side()
 end
 
 local function write_side()
-  local text = vim.json.encode({ pid = vim.fn.getpid(), rows = side_rows() })
+  local text = vim.json.encode(vim.tbl_extend("error", { pid = vim.fn.getpid() }, side_data()))
   if text == side.text then return end
   side.text = text
   vim.fn.writefile({ text }, side.file .. ".new")
   vim.fn.rename(side.file .. ".new", side.file) -- 書きかけを読ませない
 end
 
+local function draw_side_window()
+  set_side_colors()
+  render_side(side.buf, side_data(), vim.api.nvim_win_get_width(side.win), vim.api.nvim_win_get_height(side.win))
+end
+
 local function update_side()
   if not side or side.is_opening then return end
   if not side_is_alive() then return close_side() end
   if side.win then
-    if vim.api.nvim_get_current_win() ~= side.win then render_side(side.buf, side_rows()) end
+    if vim.api.nvim_get_current_win() ~= side.win then draw_side_window() end
   else
     write_side()
   end
@@ -585,11 +728,11 @@ local function toggle_side()
   vim.bo[side.buf].buftype = "nofile"
   vim.bo[side.buf].bufhidden = "wipe"
   vim.bo[side.buf].buflisted = false
-  for name, value in pairs({ number = false, relativenumber = false, signcolumn = "no", winfixwidth = true, wrap = true, cursorline = false }) do
+  for name, value in pairs({ number = false, relativenumber = false, signcolumn = "no", winfixwidth = true, wrap = false, cursorline = false }) do
     vim.wo[side.win][name] = value
   end
   vim.api.nvim_set_current_win(from)
-  render_side(side.buf, side_rows())
+  draw_side_window()
 end
 
 local function toggle_bar()
@@ -664,6 +807,87 @@ vim.api.nvim_create_user_command("KeysBar", toggle_bar, { desc = "下の早見�
 
 vim.api.nvim_create_user_command("KeysSide", toggle_side, { desc = "ターミナルを横に分割して一覧を出す・閉じる" })
 
+-- ターミナルや Codex から `nvim -l nvim-coach.lua <命令>` で使う入口 ------------------------
+local function cli(command)
+  local function say(text) io.stdout:write(text, "\n") end
+  local function saved()
+    local ok, data = pcall(function() return vim.json.decode(table.concat(vim.fn.readfile(export_file), "\n")) end)
+    return ok and type(data.sections) == "table" and data or nil
+  end
+
+  if command == "list" then
+    local data = saved()
+    if data then
+      say("# 自分の Neovim で使えるキー（目的別。* は自分の設定）")
+      for _, section in ipairs(data.sections) do
+        say("\n## " .. section[1])
+        for _, item in ipairs(section[2]) do say(("- %s%s : %s"):format(item[1], item[3] and " *" or "", item[2])) end
+      end
+      say("\n## 自分の設定の全部")
+      for _, m in ipairs(data.maps) do say(("- [%s] %s : %s"):format(m.mode, m.key, m.want)) end
+    else
+      say("# 自分の設定はまだ読み取っていません（早見表を入れて、nvim を一度開いて閉じると読み取ります）")
+    end
+    say("\n# Neovim 標準のキー（VSCode の操作 / 覚え方）")
+    local replaced = {}
+    for _, key in ipairs(data and data.replaced or {}) do replaced[key] = true end
+    for _, k in ipairs(KEYS) do
+      say(("- %s : %s（VSCode: %s / %s）%s"):format(k[1], k[2], k[3], k[4], replaced[k[1]] and " ※自分の設定で変更済み" or ""))
+    end
+    return 0
+  elseif command == "side" then
+    local data = saved()
+    if not data then
+      say("自分の設定をまだ読み取っていません。早見表を入れて、nvim を一度開いて閉じてから、もう一度実行してください。")
+      return 1
+    end
+    local file = vim.fn.stdpath("state") .. "/nvim-coach-view.json"
+    if vim.fn.filereadable(file) == 1 then
+      vim.fn.delete(file) -- 表示側はこれを見て終わる
+      say("横に出していた一覧を閉じました。")
+      return 0
+    end
+    vim.fn.writefile({ vim.json.encode({ mode = "早見表", now = vim.empty_dict(), sections = data.sections }) }, file)
+    if split_terminal(file) then
+      say("右に一覧を出しました。もう一度実行するか、一覧の中で q を押すと閉じます。")
+      return 0
+    end
+    vim.fn.delete(file)
+    say("このターミナルは分割できませんでした（Herdr・tmux・WezTerm の中で使えます）。")
+    return 1
+  elseif command == "setup" or command == "remove" then
+    local target = vim.fn.stdpath("config") .. "/plugin/nvim-coach.lua"
+    local uv = vim.uv or vim.loop
+    local link = uv.fs_lstat(target)
+    if link and link.type == "link" then
+      say("リンクで導入済みなので、何も変更していません: " .. target)
+      return 0
+    end
+    if link and (vim.fn.readfile(target, "", 1)[1] or ""):sub(1, 14) ~= "-- nvim-coach:" then
+      say("同じ名前の別のファイルがあるため、何も変更していません: " .. target)
+      return 1
+    end
+    if command == "remove" then
+      if link then vim.fn.delete(target) end
+      say(link and ("早見表を削除しました: " .. target) or "早見表は入っていません。")
+      return 0
+    end
+    vim.fn.mkdir(vim.fn.fnamemodify(target, ":h"), "p")
+    if vim.fn.writefile(vim.fn.readfile(this_file, "b"), target, "b") ~= 0 then
+      say("書き込めませんでした: " .. target)
+      return 1
+    end
+    say("早見表を入れました。今ある設定は変更していません: " .. target)
+    say("nvim を起動すると、画面の下に出ます。横に出すときは :KeysSide です。")
+    return 0
+  end
+  say("使い方: nvim -l nvim-coach.lua list | side | setup | remove")
+  return 1
+end
+if type(arg) == "table" and arg[0] and vim.fn.fnamemodify(arg[0], ":t") == "nvim-coach.lua" then
+  os.exit(cli(arg[1]))
+end
+
 local group = vim.api.nvim_create_augroup("nvim_coach", { clear = true })
 
 -- Claude Code 側の /nvim-keys でも同じ一覧を出せるよう、読み取った結果を手元のファイルに残す
@@ -677,11 +901,20 @@ local function export()
   for _, k in ipairs(KEYS) do
     if is_replaced(k[1], maps) then replaced[#replaced + 1] = k[1] end
   end
-  if #own == 0 then own = vim.empty_dict() end
-  if #replaced == 0 then replaced = vim.empty_dict() end
+  -- 言語機能が動いていない回の終了で、関数ジャンプなどが一覧から消えないようにする
+  local has_lsp = #vim.lsp.get_clients() > 0
+  local shared = {}
+  for _, m in ipairs(maps) do
+    if not m.is_local then shared[#shared + 1] = m.mode .. m.lhs .. (m.want or "") end
+  end
+  local settings = table.concat(shared, "\n")
+  local ok, saved = pcall(function() return vim.json.decode(table.concat(vim.fn.readfile(export_file), "\n")) end)
+  if ok and saved.has_lsp and not has_lsp and saved.settings == settings then return end
   pcall(function()
     vim.fn.mkdir(vim.fn.fnamemodify(export_file, ":h"), "p")
-    vim.fn.writefile({ vim.json.encode({ maps = own, replaced = replaced }) }, export_file)
+    vim.fn.writefile({ vim.json.encode({
+      maps = own, replaced = replaced, sections = by_purpose(maps, has_lsp), has_lsp = has_lsp, settings = settings,
+    }) }, export_file)
   end)
 end
 vim.api.nvim_create_autocmd("VimLeavePre", { group = group, callback = function()
@@ -705,6 +938,11 @@ local function start()
   if vim.fn.maparg("<leader>?", "n") == "" then
     vim.keymap.set("n", "<leader>?", open_list, { desc = "nvim-coach" })
     list_key = pretty((vim.g.mapleader or "\\") .. "?")
+  end
+  -- k で始まる割り当て（<leader>kx など）がある人の邪魔もしない
+  if vim.fn.mapcheck("<leader>k", "n") == "" then
+    vim.keymap.set("n", "<leader>k", toggle_side, { desc = "nvim-coach" })
+    side_key = pretty((vim.g.mapleader or "\\") .. "k")
   end
   if not is_off() then open_bar() end
   if #vim.api.nvim_list_uis() > 0 then

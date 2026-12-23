@@ -9,9 +9,11 @@ const START: Progress = { learned: [], skipped: [], isHidden: true }
 const progress = atom({ plugin: 'nvim-coach', key: 'progress' } as const, START, { shape: 'progress-1' })
 const PANE = 'nvim-keys'
 const OWN_TAB = -1
+// 見出しの色。Neovim の横の一覧と同じ並び
+const HEADS = ['cyan', 'yellow', 'green', 'red', 'blue', 'magenta', 'cyan'] as const
 const tab = atom({ plugin: 'nvim-coach', key: 'tab' } as const, 0)
-const NO_OWN: Own = { maps: [], replaced: [] }
-const own = atom({ plugin: 'nvim-coach', key: 'own' } as const, NO_OWN, { shape: 'own-1' })
+const NO_OWN: Own = { maps: [], replaced: [], sections: [] }
+const own = atom({ plugin: 'nvim-coach', key: 'own' } as const, NO_OWN, { shape: 'own-2' })
 const lastEdit = atom({ plugin: 'nvim-coach', key: 'lastEdit' } as const, null, { shape: 'edit-1' })
 
 type Hunk = { newStart: number; lines: readonly string[] }
@@ -65,6 +67,7 @@ const loadOwn = async ($: EngineInterface): Promise<Own> => {
     return {
       maps: Array.isArray(saved.maps) ? saved.maps : [],
       replaced: Array.isArray(saved.replaced) ? saved.replaced : [],
+      sections: Array.isArray(saved.sections) ? saved.sections : [],
     }
   } catch {
     return NO_OWN
@@ -138,7 +141,7 @@ export const register: Register = on => {
     const mine = await loadOwn($)
     await update($, own, () => mine)
     if (query === '') {
-      await update($, tab, () => (mine.maps.length > 0 ? OWN_TAB : 0))
+      await update($, tab, () => (mine.sections.length > 0 ? OWN_TAB : 0))
       await $.ui.open({ id: PANE, title: 'Neovim ショートカット' })
       return { text: 'Neovimのショートカット一覧を開きました。' }
     }
@@ -197,14 +200,13 @@ export const register: Register = on => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const shown = await read($, tab)
     const mine = await read($, own)
-    const modes = [...new Set(mine.maps.map(one => one.mode))]
     return (
       <Box flexDirection="column">
         <Box gap="sm" flexWrap="wrap">
           <Button
             key="tab-own"
             hotkey="0"
-            label="自分の設定"
+            label="よく使う"
             plain
             dimColor={shown !== OWN_TAB}
             onPress={() => update($, tab, () => OWN_TAB)}
@@ -221,20 +223,24 @@ export const register: Register = on => {
           ))}
         </Box>
         <Text> </Text>
-        {shown === OWN_TAB && mine.maps.length === 0 && (
+        {shown === OWN_TAB && mine.sections.length === 0 && (
           <Text dimColor>まだ読み取っていません。/nvim-setup のあと、nvim を一度開いて閉じてください。</Text>
         )}
         {shown === OWN_TAB &&
-          modes.map(mode => (
-            <Box flexDirection="column">
-              <Text bold>{`■ ${mode}`}</Text>
-              {mine.maps.filter(one => one.mode === mode).map(one => (
-                <Text>
-                  <Text bold color="cyan">{one.key}</Text>  {one.want}
-                </Text>
+          mine.sections.map(([title, items], i) => (
+            <Box flexDirection="column" marginBottom={1}>
+              <Text bold color={HEADS[i % HEADS.length]}>{`▌${title}`}</Text>
+              {items.map(([key, want, isOwn]) => (
+                <Box>
+                  <Box width={20} flexShrink={0}>
+                    <Text bold color={isOwn ? 'magenta' : undefined}>{`  ${key}`}</Text>
+                  </Box>
+                  <Text>{want}</Text>
+                </Box>
               ))}
             </Box>
           ))}
+        {shown === OWN_TAB && mine.sections.length > 0 && <Text dimColor>紫のキーは自分の設定です</Text>}
         {shown !== OWN_TAB && <Text bold>{`■ ${GROUPS[shown]}`}</Text>}
         {shown !== OWN_TAB && KEYS.slice(shown * GROUP_SIZE, (shown + 1) * GROUP_SIZE).map(one => (
           <Box flexDirection="column">

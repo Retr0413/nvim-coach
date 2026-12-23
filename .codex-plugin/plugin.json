@@ -1,0 +1,25 @@
+{
+  "name": "nvim-coach",
+  "version": "0.6.0",
+  "description": "Neovimのショートカット早見表。自分の設定を読み取り、やりたいことからキーを探せる",
+  "author": {
+    "name": "Retr0413",
+    "url": "https://github.com/Retr0413"
+  },
+  "repository": "https://github.com/Retr0413/nvim-coach",
+  "skills": "./codex/skills/",
+  "interface": {
+    "displayName": "Neovim ショートカット",
+    "shortDescription": "自分のNeovimのキーを探す・横に出す",
+    "developerName": "Retr0413",
+    "category": "Productivity",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Neovimで関数の定義に飛ぶキーを教えて",
+      "Neovimのショートカットを横に出して"
+    ]
+  }
+}

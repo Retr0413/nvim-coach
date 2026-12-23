@@ -4,7 +4,9 @@ Neovimのショートカットに慣れるまで、早見表をいつでも見�
 
 ## 入れ方
 
-NeovimとClaude Codeを用意して、Claude Codeで次の2行を順に実行します。
+Neovimと、Claude CodeかCodexを用意します。
+
+**Claude Code:** 次の2行を順に実行します。
 
 ```
 /plugin install nvim-coach --marketplace Retr0413/nvim-coach
@@ -13,7 +15,14 @@ NeovimとClaude Codeを用意して、Claude Codeで次の2行を順に実行し
 
 最初の行では、追加の確認に`y`、入れる範囲の選択に Enter で答えます。
 
-ターミナルからまとめて入れることもできます。
+**Codex:** ターミナルで次の2行を実行し、Codexを開き直して`$nvim-setup`と打ちます。
+
+```sh
+codex plugin marketplace add Retr0413/nvim-coach
+codex plugin add nvim-coach@nvim-coach
+```
+
+**まとめて入れる:** 入っているものを見つけて、Neovim・Claude Code・Codexの全部に入れます。
 
 ```sh
 git clone https://github.com/Retr0413/nvim-coach.git
@@ -29,10 +38,10 @@ git clone https://github.com/Retr0413/nvim-coach.git
 | 入力 | 動き |
 | --- | --- |
 | `:Keys`、リーダーキー + `?` | 自分の設定の全部と、標準のキー30項目（VSCodeの操作と並べて）を表示（`q`で閉じる） |
-| `:KeysSide` | ターミナルを横に分割して、一覧を出し続ける（もう一度で閉じる） |
+| `:KeysSide`、リーダーキー + `k` | ターミナルを横に分割して、一覧を出し続ける（もう一度で閉じる） |
 | `:KeysBar` | 早見表を出す・消す（次の起動でも同じ状態） |
 
-`:KeysSide`は、Herdr・tmux・WezTermならターミナルの画面を右に分割し、それ以外ではNeovimの中で分割します。操作中・入力中などに合わせて中身が変わり、Neovimを終えると一緒に閉じます。出している間、下の早見表は消えます。最初から分割して開くこともできます。
+リーダーキーがスペースなら、`Space k`で開閉できます（すでに別の動きに使っている場合は割り当てません）。`:KeysSide`は、Herdr・tmux・WezTermならターミナルの画面を右に分割し、それ以外ではNeovimの中で分割します。「読む・ジャンプ」「探す」「書き換える」のように目的別に並び、自分の設定は紫、標準のキーは灰色で表示します。入力中などは、そのとき使うキーが一番上に出ます。画面の高さに入りきらない分は省き、残りの件数を下に出します。Neovimを終えると一緒に閉じます。出している間、下の早見表は消えます。最初から分割して開くこともできます。
 
 ```sh
 nvim +KeysSide ファイル名
@@ -43,11 +52,19 @@ nvim +KeysSide ファイル名
 | 入力 | 動き |
 | --- | --- |
 | `/nvim-setup` | Neovimに早見表を入れる・最新にする（`remove`で削除） |
-| `/nvim-keys` | 自分の設定と標準のキーを、チャットの横に表示 |
+| `/nvim-keys` | 自分の設定と標準のキーを、目的別にチャットの横へ表示 |
 | `/nvim-keys 行を消したい` | やりたいことからキーを探す |
 | `/nvim-coach on` | 1つずつ覚えるモード（最初はオフ） |
 
-AIの呼び出しや外部への送信はしません。
+**Codex:**
+
+| 入力 | 動き |
+| --- | --- |
+| `$nvim-setup` | Neovimに早見表を入れる・最新にする |
+| `$nvim-keys 関数の定義に飛びたい` | 自分の設定から、合うキーを探して答える |
+| `$nvim-keys 横に出して` | ターミナルを横に分割して一覧を出す（もう一度で閉じる。Herdr・tmux・WezTerm） |
+
+NeovimとClaude Codeの機能は、AIの呼び出しや外部への送信をしません。CodexではAIが一覧を読んで答えるので、キーの一覧（キー、説明、説明がない場合は割り当て先）がCodexに送られます。
 
 ## 自分の設定の読み取り方
 
